@@ -115,11 +115,10 @@ function showResults() {
   coverage.append(coverageLabel, coverageTrack);
   const table = document.createElement('div');
   table.className = 'result-list';
-  for (const [index, recommendation] of ranked.entries()) {
+  function resultRow(recommendation, index) {
     const { author, average, tags, style, history } = recommendation;
     const row = document.createElement('div');
     row.className = 'result-row';
-    if (index >= 5) { row.classList.add('result-overflow'); row.hidden = true; }
     const info = document.createElement('div');
     info.className = 'poet-info';
     const name = document.createElement('span');
@@ -169,10 +168,13 @@ function showResults() {
     number.className = 'score-number';
     number.textContent = average.toFixed(1);
     score.append(stars, number);
-    row.append(info, score); table.append(row);
+    row.append(info, score);
+    return row;
   }
+  table.append(...ranked.slice(0, 5).map(resultRow));
   summary.append(summaryHeading, intro, coverage, table);
   if (ranked.length > 5) {
+    let additionalRows;
     const showAll = document.createElement('button');
     showAll.type = 'button';
     showAll.className = 'show-all-authors';
@@ -182,7 +184,11 @@ function showResults() {
       const expanded = showAll.getAttribute('aria-expanded') !== 'true';
       showAll.setAttribute('aria-expanded', String(expanded));
       showAll.textContent = expanded ? 'Показать пять основных' : `Показать всех (${ranked.length})`;
-      for (const row of table.querySelectorAll('.result-overflow')) row.hidden = !expanded;
+      if (!additionalRows) {
+        additionalRows = ranked.slice(5).map((recommendation, index) => resultRow(recommendation, index + 5));
+        table.append(...additionalRows);
+      }
+      for (const row of additionalRows) row.hidden = !expanded;
     });
     summary.append(showAll);
   }

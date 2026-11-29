@@ -108,23 +108,22 @@ test('positive author preference affects selection while exploration remains ava
   assert.equal(selectPoems(entries, { a1: 5, b1: 1 }, 1, () => 0.5)[0].id, 'a2');
 });
 
-test('selection preserves its results across different amounts of reading history', () => {
+test('the three personalized choices stay stable across different amounts of reading history', () => {
   const original = poems.filter(poem => !/^(?:coverage2?|ryzhiy|aygi|asadov|rozhdestvenskiy|fill)-/.test(poem.id)).map(poem => ({
     ...poem, tags: poem.tags.filter(tag => !tagAdditions[poem.id]?.includes(tag)),
     ...(poem.id === 'archive-f080' ? archivePoems.find(item => item.id === poem.id) : {}),
   }));
   const cases = [
-    [0, ['archive-f092', 'archive-f190', 'archive-f138', 'archive-f199']],
-    [40, ['kruchenykh-old-1', 'archive-f031', 'archive-f196', 'archive-f167']],
-    [160, ['kruchenykh-old-1', 'archive-f134', 'tvardovskiy-na-dne-moej-zhizni-5', 'archive-f182']],
-    [300, ['archive-f080', 'archive-f095', 'archive-f202', 'golenishchev-lake-1']],
+    [40, ['kruchenykh-old-1', 'archive-f031', 'archive-f196']],
+    [160, ['kruchenykh-old-1', 'archive-f134', 'tvardovskiy-na-dne-moej-zhizni-5']],
+    [300, ['archive-f080', 'archive-f095', 'archive-f202']],
   ];
   for (const [count, expected] of cases) {
     let seed = 12345;
     const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     const ratings = Object.fromEntries(original.slice(0, count).map((poem, index) => [poem.id, index % 6]));
     const recent = original.slice(0, 4).map(poem => poem.id);
-    assert.deepEqual(selectPoems(original, ratings, 4, random, recent).map(poem => poem.id), expected);
+    assert.deepEqual(selectPoems(original, ratings, 4, random, recent).slice(0, 3).map(poem => poem.id), expected);
   }
 });
 
@@ -147,10 +146,65 @@ test('recently read work is less likely when alternatives are equal', () => {
   assert.deepEqual(selectPoems(entries, { rated: 4 }, 2, () => 0.5).map(poem => poem.id), ['same', 'other']);
 });
 
-test('selection does not favour prolific authors before any ratings', () => {
-  const entries = Array.from({ length: 20 }, (_, index) => ({ id: `a${index}`, author: 'A', tags: [] }));
-  entries.push({ id: 'b1', author: 'B', tags: [] });
-  assert.equal(selectPoems(entries, {}, 1, () => 0.5)[0].author, 'B');
+function seededRandom(seed) {
+  return () => (seed = seed * 16807 % 2147483647) / 2147483647;
+}
+
+function excerpts(author, count) {
+  return Array.from({ length: count }, (_, index) => ({ id: `${author}-${index}`, author, tags: [] }));
+}
+
+test('all cold-start slots give each author an equal chance regardless of corpus size', () => {
+  const small = ['A', 'B', 'C', 'D'];
+  const large = ['E', 'F', 'G', 'H'];
+  const entries = [...small.flatMap(author => excerpts(author, 5)), ...large.flatMap(author => excerpts(author, 19))];
+  const random = seededRandom(42109);
+  const appearances = Array.from({ length: 4 }, () => new Map());
+  for (let trial = 0; trial < 800; trial++) {
+    const batch = selectPoems(entries, {}, 4, random);
+    assert.equal(new Set(batch.map(poem => poem.author)).size, 4);
+    for (const [slot, { author }] of batch.entries()) {
+      appearances[slot].set(author, (appearances[slot].get(author) ?? 0) + 1);
+    }
+  }
+  for (const [slot, counts] of appearances.entries()) {
+    for (const author of [...small, ...large]) {
+      const count = counts.get(author) ?? 0;
+      assert.ok(count >= 70 && count <= 130, `slot ${slot + 1}, author ${author}: ${count}/800`);
+    }
+  }
+});
+
+test('the exploration slot samples equally among eligible authors with the fewest ratings', () => {
+  const entries = [...['A', 'B', 'C', 'D'].flatMap(author => excerpts(author, 5)), ...excerpts('E', 19)];
+  const ratings = { 'A-0': 5, 'B-0': 5, 'C-0': 5 };
+  const random = seededRandom(9571);
+  let largeAuthor = 0;
+  for (let trial = 0; trial < 320; trial++) {
+    const batch = selectPoems(entries, ratings, 4, random);
+    const author = batch[3].author;
+    assert.ok(author === 'D' || author === 'E', author);
+    largeAuthor += Number(author === 'E');
+  }
+  assert.ok(largeAuthor >= 130 && largeAuthor <= 190, `${largeAuthor}/320`);
+});
+
+test('exploration reaches every author even when another author gets consistently high ratings', () => {
+  const authors = Array.from({ length: 12 }, (_, index) => `A${index}`);
+  const entries = authors.flatMap(author => excerpts(author, 12));
+  const random = seededRandom(83067);
+  const ratings = { 'A0-0': 5 };
+  const encountered = new Set(['A0']);
+  for (let page = 0; page < authors.length - 1 && encountered.size < authors.length; page++) {
+    const batch = selectPoems(entries, ratings, 4, random);
+    const availableNewAuthor = authors.some(author => !encountered.has(author) && !batch.slice(0, 3).some(poem => poem.author === author));
+    if (availableNewAuthor) assert.ok(!encountered.has(batch[3].author), batch[3].author);
+    for (const { id, author } of batch) {
+      encountered.add(author);
+      ratings[id] = author === 'A0' ? 5 : 2;
+    }
+  }
+  assert.equal(encountered.size, authors.length);
 });
 
 test('hidden literary style contributes to relevance', () => {
