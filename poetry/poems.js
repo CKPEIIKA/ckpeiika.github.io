@@ -4,6 +4,8 @@ import { additionalPoems } from './additional-poems.js';
 import { expandedPoems } from './expanded-poems.js';
 import { importantPoems } from './important-poems.js';
 import { archivePoems } from './archive-poems.js';
+import { contemporaryPoems } from './contemporary-poems.js';
+import { smallCollectionPoems } from './small-collections.js';
 import { requestedPoems } from './requested-poems.js';
 import { coveragePoems } from './coverage-poems.js';
 import { coverageMorePoems } from './coverage-more-poems.js';
@@ -34,6 +36,8 @@ const collection = [
   ...expandedPoems,
   ...importantPoems,
   ...archivePoems,
+  ...contemporaryPoems,
+  ...smallCollectionPoems,
   ...requestedPoems,
   ...coveragePoems,
   ...coverageMorePoems,
@@ -41,8 +45,18 @@ const collection = [
 
 // Новые отрывки наследуют проверенную характеристику уже представленного автора.
 const knownStyles = new Map(collection.filter(poem => poem.style).map(poem => [poem.author, poem.style]));
+// Эти канонические тексты заменены в читательской выдаче менее известными
+// произведениями тех же авторов, уже представленными выше в коллекции.
+const tooFamiliar = new Set([
+  'archive-f001', 'archive-f004', 'archive-f005', 'archive-f006',
+  'archive-f008', 'archive-f009', 'archive-f011', 'archive-f012',
+  'archive-f013', 'archive-f015', 'archive-f020', 'archive-f024',
+  'archive-f026', 'archive-f030', 'archive-f034', 'archive-f056',
+  'archive-f061', 'archive-f064',
+]);
 const seen = new Set();
 export const poems = collection.filter(poem => {
+  if (tooFamiliar.has(poem.id)) return false;
   const key = `${poem.author}|${poem.text}`.toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}\p{N}]+/gu, '');
   if (seen.has(key)) return false;
   seen.add(key);

@@ -8,9 +8,12 @@ import { authorStyles } from '../poetry/authors.js';
 import { tagAdditions } from '../poetry/tag-additions.js';
 
 test('anthology has stable unique ids, four lines and sources', () => {
-  assert.equal(poems.length, 649);
+  assert.equal(poems.length, 704);
   assert.equal(new Set(poems.map(p => p.id)).size, poems.length);
   assert.equal(new Set(poems.map(p => p.text)).size, poems.length);
+  for (const id of ['archive-f001', 'archive-f005', 'archive-f061', 'archive-f064']) {
+    assert.ok(!poems.some(poem => poem.id === id), `overfamiliar excerpt: ${id}`);
+  }
   const authorCounts = new Map();
   for (const poem of poems) {
     authorCounts.set(poem.author, (authorCounts.get(poem.author) ?? 0) + 1);
@@ -18,8 +21,8 @@ test('anthology has stable unique ids, four lines and sources', () => {
     assert.match(poem.source, /^https:\/\//);
     assert.ok(poem.tags.length);
   }
-  assert.equal(authorCounts.size, 88);
-  assert.ok([...authorCounts.values()].every(count => count > 0));
+  assert.equal(authorCounts.size, 92);
+  assert.ok([...authorCounts.values()].every(count => count >= 5));
   assert.ok(authorCounts.get('Александр Введенский') >= 10);
   assert.ok(authorCounts.get('Максимилиан Волошин') >= 10);
   assert.ok(authorCounts.get('Борис Пастернак') >= 10);
@@ -43,7 +46,8 @@ test('anthology has stable unique ids, four lines and sources', () => {
     'Андрей Вознесенский', 'Евгений Евтушенко', 'Иосиф Бродский',
     'Анна Ахматова', 'Велимир Хлебников', 'Николай Заболоцкий',
     'Александр Твардовский', 'Белла Ахмадулина', 'Булат Окуджава',
-    'Борис Слуцкий', 'Вячеслав Иванов',
+    'Борис Слуцкий', 'Вячеслав Иванов', 'Борис Рыжий',
+    'Геннадий Айги', 'Эдуард Асадов', 'Роберт Рождественский',
   ]) {
     assert.ok(authorCounts.get(author) >= 10, author);
   }
@@ -64,7 +68,7 @@ test('every poem has a literary style and base metadata has no orphans', () => {
 });
 test('archive import is complete and deduplicated in the anthology', () => {
   assert.equal(archivePoems.length, 210);
-  assert.equal(poems.length, 649);
+  assert.equal(poems.length, 704);
   assert.ok(poems.filter(poem => poem.id.startsWith('archive-f')).length < archivePoems.length);
 });
 test('invalid stored data is ignored', () => {
@@ -105,15 +109,15 @@ test('positive author preference affects selection while exploration remains ava
 });
 
 test('selection preserves its results across different amounts of reading history', () => {
-  const original = poems.filter(poem => !/^coverage2?-/.test(poem.id)).map(poem => ({
+  const original = poems.filter(poem => !/^(?:coverage2?|ryzhiy|aygi|asadov|rozhdestvenskiy|fill)-/.test(poem.id)).map(poem => ({
     ...poem, tags: poem.tags.filter(tag => !tagAdditions[poem.id]?.includes(tag)),
     ...(poem.id === 'archive-f080' ? archivePoems.find(item => item.id === poem.id) : {}),
   }));
   const cases = [
     [0, ['archive-f092', 'archive-f190', 'archive-f138', 'archive-f199']],
-    [40, ['kruchenykh-old-1', 'archive-f134', 'archive-f031', 'archive-f174']],
+    [40, ['kruchenykh-old-1', 'archive-f031', 'archive-f196', 'archive-f167']],
     [160, ['kruchenykh-old-1', 'archive-f134', 'tvardovskiy-na-dne-moej-zhizni-5', 'archive-f182']],
-    [300, ['archive-f080', 'archive-f196', 'archive-f104', 'golenishchev-lake-1']],
+    [300, ['archive-f080', 'archive-f095', 'archive-f202', 'golenishchev-lake-1']],
   ];
   for (const [count, expected] of cases) {
     let seed = 12345;

@@ -257,6 +257,20 @@ h1 em {
 
 .page-header { padding: 0 4px 22px; border-bottom: 1px solid var(--line); }
 .running-title { font-family: Georgia, "Times New Roman", serif; letter-spacing: .15em; }
+.header-progress { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+#page-number::before { content: "стр. "; }
+#rating-progress { color: var(--green); }
+#rating-progress::before { content: "оценки "; }
+.reading-progress {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  overflow: hidden;
+  background: #ded6c5;
+}
+#reading-progress-fill { display: block; height: 100%; background: var(--green); transition: width .2s ease; }
 #page-number { white-space: nowrap; }
 
 .poems {
@@ -637,16 +651,27 @@ fieldset input:focus-visible + span { outline: 2px solid var(--accent); outline-
   .reading {
     min-height: calc(100vh - 24px);
     min-height: calc(100dvh - 24px);
-    padding: 24px 18px 20px;
+    padding: 24px 18px 92px;
     border-radius: 3px 7px 7px 3px;
+    perspective: none;
   }
   .reading::before { display: none; }
   .leaf-forward,
   .leaf-backward { inset: 0; border: 0; border-radius: 3px 7px 7px 3px; }
   .leaf-forward { transform-origin: right center; }
   .leaf-backward { transform-origin: left center; }
-  .page-header { padding-bottom: 18px; font-size: 9px; }
-  .running-title { letter-spacing: .09em; }
+  .page-header {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    margin: -24px -18px 0;
+    padding: 14px 18px 12px;
+    background: #f8f3e9f5;
+    font-size: 9px;
+    backdrop-filter: blur(8px);
+  }
+  .running-title { display: none; }
+  .header-progress { width: 100%; justify-content: space-between; }
   .poems { grid-template-columns: 1fr; }
   .card { padding: 30px 4px 27px 25px; }
   .card::before { top: 38px; }
@@ -654,7 +679,22 @@ fieldset input:focus-visible + span { outline: 2px solid var(--accent); outline-
   fieldset { grid-template-columns: repeat(6, minmax(0, 44px)); gap: 5px; }
   fieldset span { width: 100%; height: 44px; }
   .credit { min-height: 43px; }
-  .page-footer { margin-top: 24px; gap: 10px; }
+  .page-footer {
+    position: fixed;
+    bottom: 10px;
+    left: 50%;
+    z-index: 6;
+    width: min(360px, calc(100vw - 32px));
+    margin: 0;
+    padding: 8px 10px;
+    gap: 10px;
+    transform: translateX(-50%);
+    border: 1px solid #d3c9b5;
+    border-radius: 34px;
+    background: #f8f3e9f5;
+    box-shadow: 0 5px 18px #403b3026;
+    backdrop-filter: blur(8px);
+  }
   .turn { min-width: 48px; width: 48px; height: 48px; padding: 0; }
   .turn-label { display: none; }
   .turn.is-continue { width: auto; padding-inline: 14px; }

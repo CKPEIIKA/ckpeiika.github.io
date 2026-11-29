@@ -17,6 +17,8 @@ const count = document.querySelector('#count');
 const cover = document.querySelector('#cover');
 const reading = document.querySelector('#reading');
 const pageNumber = document.querySelector('#page-number');
+const ratingProgress = document.querySelector('#rating-progress');
+const readingProgressFill = document.querySelector('#reading-progress-fill');
 const pageLeaf = document.querySelector('#page-leaf');
 count.max = String(poems.length);
 let storageAvailable = true;
@@ -32,6 +34,7 @@ let page = 0;
 let remaining = 0;
 let sessionSize = 0;
 let sessionAuthor = null;
+let cycleStart = 0;
 let active = null;
 const revealed = new Set();
 
@@ -47,6 +50,9 @@ function updateStatus() {
   next.querySelector('.turn-label').textContent = onResults ? 'Продолжить чтение' : 'Далее';
   next.setAttribute('aria-label', onResults ? 'Продолжить чтение' : remaining === 0 && page === pages.length - 1 ? 'Посмотреть результаты' : 'Следующая страница');
   pageNumber.textContent = onResults ? 'Итоги' : `${page + 1} / ${pages.length + Math.ceil(remaining / 4)}`;
+  const cycleRead = pages.slice(cycleStart).flat().filter(poem => ratings[poem.id] !== undefined).length;
+  ratingProgress.textContent = `${cycleRead} / ${sessionSize}`;
+  readingProgressFill.style.width = `${sessionSize ? cycleRead / sessionSize * 100 : 0}%`;
   const nextExplanation = next.disabled && !onResults ? 'Сначала оцените все стихи на этой странице' : '';
   nextHelp.title = nextExplanation;
   nextHelp.dataset.tooltip = nextExplanation;
@@ -64,7 +70,7 @@ function rate(id, value) {
   updateStatus();
 }
 function showResults() {
-  const rated = pages.flat().filter(poem => ratings[poem.id] !== undefined);
+  const rated = pages.slice(cycleStart).flat().filter(poem => ratings[poem.id] !== undefined);
   const favourite = rated.reduce((best, poem) => ratings[poem.id] > ratings[best.id] ? poem : best);
   const opening = document.createElement('div');
   opening.className = 'results-opening';
@@ -197,6 +203,7 @@ function startAuthorSession(author) {
   remaining -= batch.length;
   pages = [batch];
   page = 0;
+  cycleStart = 0;
   showPage();
   scrollToPage();
   animatePage('forward');
@@ -204,6 +211,7 @@ function startAuthorSession(author) {
 function showPage() {
   const batch = currentBatch();
   const onResults = page === pages.length;
+  reading.classList.toggle('showing-results', onResults);
   list.hidden = onResults; results.hidden = !onResults;
   if (onResults) { active = null; showResults(); updateStatus(); return; }
   active = batch.find(poem => ratings[poem.id] === undefined)?.id ?? batch[0]?.id;
@@ -285,6 +293,7 @@ function turnForward() {
     remaining = Math.min(sessionSize, availablePoems());
     const batch = selectPoems(selectionPool(), ratings, Math.min(4, remaining), Math.random, pages.at(-1)?.map(poem => poem.id));
     remaining -= batch.length;
+    cycleStart = pages.length;
     pages.push(batch);
     page = pages.length - 1;
   } else if (page < pages.length - 1) page++;
@@ -305,7 +314,7 @@ setup.addEventListener('submit', event => {
   sessionSize = remaining;
   sessionAuthor = null;
   const batch = selectPoems(poems, ratings, Math.min(4, remaining));
-  remaining -= batch.length; pages = [batch]; page = 0;
+  remaining -= batch.length; pages = [batch]; page = 0; cycleStart = 0;
   cover.hidden = true; reading.hidden = false; showPage();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     reading.animate([
@@ -354,7 +363,7 @@ function resetRatings() {
   if (!confirm('Удалить все оценки и начать заново?')) return;
   ratings = {};
   try { localStorage.removeItem(key); } catch (error) { storageAvailable = false; console.error('Не удалось удалить оценки:', error); }
-  pages = []; page = 0; remaining = 0; sessionSize = 0; sessionAuthor = null; active = null; revealed.clear();
+  pages = []; page = 0; remaining = 0; sessionSize = 0; sessionAuthor = null; cycleStart = 0; active = null; revealed.clear();
   list.replaceChildren(); cover.hidden = false; reading.hidden = true; coverStatus.textContent = ''; coverReset.hidden = true;
 }
 reset.addEventListener('click', resetRatings);

@@ -21,7 +21,7 @@
         <form id="setup" class="setup">
           <label for="count">Сколько стихов прочитаем?</label>
           <div class="setup-controls">
-            <input id="count" type="number" min="1" max="649" value="20" inputmode="numeric" required>
+            <input id="count" type="number" min="1" max="704" value="20" inputmode="numeric" required>
             <button type="submit">Открыть книгу <span aria-hidden="true">→</span></button>
           </div>
         </form>
@@ -31,7 +31,11 @@
     </section>
     <section id="reading" class="reading" hidden>
       <div id="page-leaf" class="page-leaf" aria-hidden="true"></div>
-      <div class="page-header"><span class="running-title">Найди своего поэта</span><span id="page-number"></span></div>
+      <div class="page-header">
+        <span class="running-title">Найди своего поэта</span>
+        <span class="header-progress"><span id="page-number"></span><span id="rating-progress"></span></span>
+        <span class="reading-progress" aria-hidden="true"><span id="reading-progress-fill"></span></span>
+      </div>
       <div id="poems" class="poems"></div>
       <section id="results" class="results" hidden></section>
       <p id="status" class="status" aria-live="polite"></p>
