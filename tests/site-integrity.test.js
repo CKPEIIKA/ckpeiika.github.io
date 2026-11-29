@@ -35,6 +35,8 @@ async function walk(directory, files = []) {
 }
 
 function isPublishedPage(file) {
+  // Jekyll does not publish hidden files or directories by default.
+  if (file.split('/').some((part) => part.startsWith('.'))) return false;
   const extension = path.posix.extname(file).toLowerCase();
   if (!['.html', '.md', '.markdown'].includes(extension)) return false;
   if (['README.md', 'AGENTS.md'].includes(path.posix.basename(file))) return false;

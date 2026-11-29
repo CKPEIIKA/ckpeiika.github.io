@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="site-listing" content="unlisted">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Интерактивная антология русской поэзии: читайте четверостишия, открывайте новых поэтов и сохраняйте свои оценки.">
+  <meta name="theme-color" content="#263c33">
+  <title>Найди своего поэта</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="book" aria-label="Поэтический сборник">
+    <section id="cover" class="cover">
+      <div class="cover-inner">
+        <p class="cover-eyebrow">Антология русской поэзии</p>
+        <p class="cover-mark" aria-hidden="true">✳</p>
+        <h1>Найди<br><em>своего поэта</em></h1>
+        <div class="cover-rule" aria-hidden="true"><span></span></div>
+        <form id="setup" class="setup">
+          <label for="count">Сколько стихов прочитаем?</label>
+          <div class="setup-controls">
+            <input id="count" type="number" min="1" max="649" value="20" inputmode="numeric" required>
+            <button type="submit">Открыть книгу <span aria-hidden="true">→</span></button>
+          </div>
+        </form>
+        <p id="cover-status" class="cover-status" role="status"></p>
+        <button id="cover-reset" class="cover-reset" type="button" hidden>Начать заново</button>
+      </div>
+    </section>
+    <section id="reading" class="reading" hidden>
+      <div id="page-leaf" class="page-leaf" aria-hidden="true"></div>
+      <div class="page-header"><span class="running-title">Найди своего поэта</span><span id="page-number"></span></div>
+      <div id="poems" class="poems"></div>
+      <section id="results" class="results" hidden></section>
+      <p id="status" class="status" aria-live="polite"></p>
+      <div class="page-footer">
+        <button id="previous" class="turn" type="button" aria-label="Предыдущая страница"><span aria-hidden="true">←</span><span class="turn-label">Назад</span></button>
+        <span id="next-help" class="turn-shell"><button id="next" class="turn turn-next" type="button" aria-label="Следующая страница"><span class="turn-label">Далее</span><span aria-hidden="true">→</span></button></span>
+      </div>
+      <button id="reset" class="reset" type="button">Начать заново</button>
+    </section>
+    <noscript>Для чтения и сохранения оценок нужен JavaScript.</noscript>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
