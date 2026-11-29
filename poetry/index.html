@@ -22,7 +22,7 @@
           <label for="count">Сколько стихов прочитаем?</label>
           <div class="setup-controls">
             <input id="count" type="number" min="1" max="704" value="20" inputmode="numeric" required>
-            <button type="submit">Открыть книгу <span aria-hidden="true">→</span></button>
+            <button type="submit" disabled>Открыть книгу <span aria-hidden="true">→</span></button>
           </div>
         </form>
         <p id="cover-status" class="cover-status" role="status"></p>
@@ -47,6 +47,35 @@
     </section>
     <noscript>Для чтения и сохранения оценок нужен JavaScript.</noscript>
   </main>
-  <script type="module" src="./app.js"></script>
+  <script type="module">
+    const form = document.querySelector('#setup');
+    const button = form.querySelector('button[type="submit"]');
+    const status = document.querySelector('#cover-status');
+    let openBook;
+    let openWhenReady = false;
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (openBook) {
+        openBook();
+        return;
+      }
+      openWhenReady = true;
+      button.disabled = true;
+      status.textContent = 'Загружаем сборник…';
+    });
+    button.disabled = false;
+
+    import('./app.js').then(reader => {
+      openBook = reader.openBook;
+      button.disabled = false;
+      status.textContent = '';
+      if (openWhenReady && form.reportValidity()) openBook();
+    }).catch(error => {
+      button.disabled = true;
+      status.textContent = 'Не удалось загрузить сборник. Обновите страницу.';
+      console.error('Не удалось загрузить сборник:', error);
+    });
+  </script>
 </body>
 </html>

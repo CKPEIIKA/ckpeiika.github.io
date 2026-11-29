@@ -311,8 +311,7 @@ function turnForward() {
   scrollToPage();
   animatePage('forward');
 }
-setup.addEventListener('submit', event => {
-  event.preventDefault();
+export function openBook() {
   sessionAuthor = null;
   const available = selectionPool().filter(poem => ratings[poem.id] === undefined).length;
   if (!available) { coverStatus.textContent = 'Все стихи уже оценены. Откройте сборник заново, чтобы сбросить оценки.'; coverReset.hidden = false; return; }
@@ -328,7 +327,7 @@ setup.addEventListener('submit', event => {
       { opacity: 1, transform: 'perspective(1400px) rotateY(0) scale(1)' },
     ], { duration: 260, easing: 'cubic-bezier(.2, .7, .2, 1)' });
   }
-});
+}
 document.addEventListener('keydown', event => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.target.isContentEditable) return;
   if (!cover.hidden) {
