@@ -13,7 +13,12 @@ plugins:
 include:
   - _template
 exclude:
+  - .cfd-training
   - AGENTS.md
+  - CLAUDE.md
+  - CLAUDE.local.md
+  - GEMINI.md
+  - GEMINI.local.md
   - README.md
   - demos/README.md
   - demos/pde-lecture-6/README.md

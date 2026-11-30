@@ -1,0 +1,127 @@
+---
+layout: default
+title: Простейшая БЯМ
+description: Учебный авторегрессионный трансформер для арифметики и задач о течении газа.
+nav_parent: pages/ml2026.md
+stylesheets:
+  - /assets/cfd-chat/chat.css
+---
+<div class="cfd-chat">
+  <div class="model-picker">
+    <span class="current-weights" role="status">Активные веса: <strong id="active-model">Модель курса</strong><small id="weights-size"></small></span>
+    <input id="model-file" type="file" aria-label="Загрузить свои веса" accept=".safetensors" disabled>
+    <button id="weight-help" type="button" aria-label="Формат весов и пример файла" aria-haspopup="dialog" aria-controls="weight-format" title="Формат весов">?</button>
+    <button id="restore-model" type="button" hidden disabled>Вернуть модель курса</button>
+  </div>
+  <dialog id="weight-format" aria-labelledby="weight-format-title">
+    <form method="dialog"><button autofocus aria-label="Закрыть подсказку">Закрыть</button></form>
+    <h2 id="weight-format-title">Какие веса принимает чат</h2>
+    <p>Чат открывает файл на вашем устройстве. Для своей модели сохраните один файл <code>.safetensors</code> с весами F32 или F16 (версия 2), словарём и описанием декодера. Заголовок со словарём занимает до 256 КиБ.</p>
+    <p><a href="../assets/cfd-chat/course-text.safetensors" download>Скачать архив весов модели курса</a></p>
+    <details><summary>Как экспортировать модель из PyTorch</summary>
+      <p>Профиль <code>course_chat</code> версии 2 задаёт причинный декодер с обучаемыми позициями, предварительной LayerNorm (ε = 10⁻⁵), многоголовым вниманием и ReLU. В каждом блоке два сложения с остаточной связью. После последнего блока сразу идёт линейная проекция на весь словарь.</p>
+      <p>Обозначим ширину модели D, ширину скрытого слоя F, длину словаря V и длину контекста T. D ≤ 256, F ≤ 1024, V ≤ 8192, 8 ≤ T ≤ 512. Допустимы 1–8 блоков и 1–16 голов. D кратно числу голов.</p>
+      <table><thead><tr><th>Ключ в state_dict</th><th>Форма weight</th></tr></thead><tbody>
+        <tr><td>emb, pos</td><td>[V,D], [T,D]</td></tr>
+        <tr><td>blocks.i.norm, blocks.i.norm2</td><td>[D]</td></tr>
+        <tr><td>blocks.i.qkv</td><td>[3D,D], подряд Q, K, V</td></tr>
+        <tr><td>blocks.i.proj</td><td>[D,D]</td></tr>
+        <tr><td>blocks.i.fc, blocks.i.down</td><td>[F,D], [D,F]</td></tr>
+        <tr><td>final</td><td>[V,D]</td></tr>
+      </tbody></table>
+      <p>Нумеруйте блоки с нуля и добавляйте суффикс <code>.weight</code>. У всех слоёв, кроме emb и pos, есть также <code>.bias</code> длины первой размерности. Сохраните тензоры и строку метаданных стандартным экспортом SafeTensors.</p>
+      <pre><code>import json
+from safetensors.torch import save_file
+
+config = dict(version=2, d=D, ff=F, heads=H, layers=L,
+              context=T, vocab=vocab, examples=questions)
+weights = {k: v.detach().cpu().float().contiguous().clone()
+           for k, v in model.state_dict().items()}
+save_file(weights, "model.safetensors",
+          metadata={"course_chat": json.dumps(config, ensure_ascii=False)})</code></pre>
+      <p>Первые пять токенов словаря по порядку <code>&lt;bos&gt; &lt;answer&gt; &lt;end&gt; &lt;unk&gt; &lt;turn&gt;</code>. Остальные строки уникальны, длиной до 128 кодовых единиц UTF-16. В <code>examples</code> можно положить до 12 тренировочных вопросов.</p>
+      <p>Последовательность начинается с <code>&lt;bos&gt;</code>. Между вопросами вставляется <code>&lt;turn&gt;</code>, после последнего — <code>&lt;answer&gt;</code>. Токенизатор выделяет группы цифр, группы букв и отдельные знаки, приводит слова к нижнему регистру. Для «Упрости 2+2» получаются <code>упрости 2 + 2</code>. Каждая часть получает номер в словаре, неизвестная — номер 3.</p>
+      <p>Поле <code>workTokens</code> версии 2 может содержать до 16 токенов из словаря. Чат вставляет их перед <code>&lt;answer&gt;</code> при каждом запросе. Опциональное целое <code>digitPlaces</code> задаёт минимальную ширину числовой группы от 1 до 16 цифр. Каждая входная цифра получает токен <code>&lt;dразряд:цифра&gt;</code> с разрядом от единиц справа. В ответе <code>##5</code> присоединяет цифру 5 к предыдущему токену. При <code>wordPieces: true</code> незнакомое слово делится на самые длинные совпавшие части словаря. Продолжения слова начинаются с <code>##</code>. Маркер <code>▁</code> в начале выходного токена обозначает границу слова. При <code>caseSymbols: true</code> отдельные латинские буквы сохраняют регистр, а при <code>digitSuffixes: true</code> токен <code>##5</code> продолжает число и при обычной записи входных чисел.</p>
+      <p>Для раздельной нормализации каналов укажите их размеры в <code>normWidths</code>. В сумме они дают ширину блока. В <code>extraEndTokens</code> можно задать до восьми дополнительных токенов завершения из словаря.</p>
+      <p>Обучайте модель предсказывать текст ответа и завершающий токен <code>&lt;end&gt;</code>. Чат выбирает токен с наибольшим логитом и подаёт его обратно модели. Декодирование соединяет выбранные токены в текст с пробелами и пунктуацией. Для старых файлов версии 1 сохраняется их входная токенизация. Сгенерированные ими программы отображаются буквально.</p>
+      <p><a href="https://github.com/safetensors/safetensors#format">Спецификация контейнера SafeTensors</a></p>
+    </details>
+  </dialog>
+  <div id="transcript" role="log" aria-label="История диалога" aria-live="polite"></div>
+  <form id="chat-form">
+    <div class="message-field">
+      <label for="message">Ваше сообщение</label>
+      <textarea id="message" required maxlength="3000" rows="2" placeholder="Например, «Упрости 2+2»"></textarea>
+    </div>
+    <div class="question-picker">
+      <label for="question-picker">Готовая задача</label>
+      <select id="question-picker" disabled>
+        <option value="">Выберите задачу…</option>
+        <optgroup id="training-questions" label="Примеры модели курса"></optgroup>
+        <optgroup id="course-questions" label="Задачи на перенос">
+          <option value="В адиабатической трубе диаметром 40 мм воздух входит при M = 0,25. Коэффициент трения Фаннинга 0,002. На каком расстоянии течение станет звуковым?">Трение в трубе</option>
+          <option value="В сверхзвуковой части сопла стоит прямой скачок. Площадь горла 8 см². Площадь перед скачком 16 см². Найдите число Маха сразу за скачком.">Скачок в сопле</option>
+          <option value="Перед скачком температура 300 К и давление 100 кПа. За скачком p2=450 кПа. С какой скоростью набегал поток по давлениям?">Обратная задача</option>
+          <option value="Давление на входе 100 кПа. Сравни давление за скачком при M=2 и M=3.">Сравнить два потока</option>
+          <option value="У Пети было пять яблок. Он отдал два. Сколько осталось?">Задача про яблоки</option>
+          <option value="Вырази u из $E=\frac{p}{\gamma-1}+\frac{\rho u^2}{2}$">Преобразовать формулу</option>
+          <option value="What is 83 minus (7 times 9)?">Арифметика GPT-3</option>
+        </optgroup>
+        <optgroup label="MAWPS" data-benchmark="mawps">
+          <option value="Sara has saved 11 quarters from washing cars . How many cents does Sara have ?">MAWPS № 23 · Монеты Сары</option>
+          <option value="A car traveled 715 kilometers in 11 hours . What was its average speed ?">MAWPS № 103 · Средняя скорость</option>
+          <option value="Find the product of -2 , -15 , 4 and -1 .">MAWPS № 346 · Произведение целых чисел</option>
+        </optgroup>
+        <optgroup label="ASDiv-A" data-benchmark="asdiv">
+          <option value="linda has 34 candies . chloe has 28 how many candies do they have in all ?">ASDiv-A № 49 · Конфеты</option>
+          <option value="a bee has 6 legs . how many legs do 8 bees have ?">ASDiv-A № 68 · Сколько ног у пчёл</option>
+          <option value="a quarter equals $ 0.25 . how many quarters equal $ 2.25 ?">ASDiv-A № 74 · Монеты по 25 центов</option>
+        </optgroup>
+        <optgroup label="SVAMP" data-benchmark="svamp">
+          <option value="edward had $ 18 . he spent $ 16 . how much money does edward have now ?">SVAMP № 196 · Остаток денег</option>
+          <option value="6 packs of dvds can be bought with 120 dollars . how much does each pack cost ?">SVAMP № 769 · Цена упаковки</option>
+          <option value="if each pack costs 81 dollars how much will it cost to buy 33 packs of dvds ?">SVAMP № 770 · Стоимость всей покупки</option>
+        </optgroup>
+        <optgroup label="GSM8K" data-benchmark="gsm8k">
+          <option value="A football team played 22 games. They won 8 more than they lost. How many did they win?">GSM8K № 85 · Победы команды</option>
+          <option value="John arm wrestles 20 people.  He beats 80%.  How many people did he lose to?">GSM8K № 306 · Армрестлинг</option>
+          <option value="An eraser costs $2 and a pencil costs $3. How much do 6 erasers and 8 pencils cost?">GSM8K № 388 · Школьные принадлежности</option>
+        </optgroup>
+      </select>
+      <a href="ml-assignments.html#task-6-benchmarks">Результаты</a>
+    </div>
+    <div class="chat-actions"><button id="send" type="submit" disabled>Отправить</button><button id="reset-chat" type="button" disabled>Новый диалог</button></div>
+  </form>
+  <p id="chat-status" role="status">Загружаются веса модели…</p>
+  <figure id="activation-panel" tabindex="-1" aria-labelledby="trace-title" hidden>
+    <figcaption><h2 id="trace-title">Разбор ответа</h2></figcaption>
+    <div class="trace-toolbar"><span id="trace-source"></span>
+      <div role="group" aria-label="Шаги вычисления">
+        <button type="button" data-trace="back" title="Предыдущий шаг" aria-label="Предыдущий шаг">‹</button>
+        <button type="button" data-trace="play" title="Воспроизвести" aria-label="Воспроизвести">▶</button>
+        <button type="button" data-trace="stop" title="Остановить" aria-label="Остановить">■</button>
+        <button type="button" data-trace="next" title="Следующий шаг" aria-label="Следующий шаг">›</button>
+      </div>
+    </div>
+    <div class="trace-row" id="trace-prior" hidden><b>Предыдущие вопросы</b><span></span></div>
+    <div class="trace-row"><b>Запрос</b><span id="trace-question"></span></div>
+    <div class="trace-row" id="trace-input"><b>Токенизатор</b><div class="trace-tokens"></div></div>
+    <div id="trace-compute">
+      <div class="trace-row"><b>Эмбеддинг</b><div id="trace-embedding"></div></div>
+      <div class="trace-row"><b>Вход блока</b><div id="trace-norm"></div></div>
+      <div class="trace-row"><div class="trace-head-control"><b id="trace-layer">Внимание</b>
+          <button type="button" id="trace-head" title="Следующая голова внимания"></button>
+          <button type="button" id="trace-kv" title="Следующая позиция ключа и значения"></button></div>
+        <svg id="trace-diagram" role="img" aria-label="Запрос Q, ключ K, значение V и веса внимания"></svg>
+      </div>
+      <div class="trace-row"><b>Проекция и сумма</b><div id="trace-projection"></div></div>
+      <div class="trace-row"><b>MLP</b><div id="trace-ff"></div></div>
+      <div class="trace-row"><b>Следующий токен</b><div id="trace-prediction"></div></div>
+    </div>
+    <div class="trace-row"><b>Декодирование</b><div class="trace-tokens" id="trace-generated"></div></div>
+    <div class="trace-row" id="trace-selection" hidden><b>Выбор декодера</b><span id="trace-ranks"></span></div>
+    <div class="trace-row trace-result"><b>Ответ</b><span id="trace-answer"></span></div>
+  </figure>
+  <noscript>Для работы чата включите JavaScript и WebAssembly.</noscript>
+</div>
+<script type="module" src="../assets/cfd-chat/chat.js"></script>

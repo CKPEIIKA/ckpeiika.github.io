@@ -6,5 +6,27 @@ _site/
 # Local grading registry (scripts/grading.mjs)
 grading/
 
-# Local assistant notes
+# Local assistant settings, notes, and history
+/.agents/
+/.claude/
+/.claude.json
 /.claude-memory.md
+/.codex/
+/.cursor/
+/.gemini/
+/.windsurf/
+/.continue/
+/.roo/
+/.cline/
+/.copilot/
+/.aider/
+/.aider.*
+/.mcp.json
+/.mcp.local.json
+/CLAUDE.md
+/CLAUDE.local.md
+/GEMINI.md
+/GEMINI.local.md
+
+# Local CFD training data, experiments, and retired checkpoints
+/.cfd-training/

@@ -21,9 +21,14 @@ window.addEventListener('load', () => {
   else window.MathJax.startup.promise.catch(restore);
 });
 
+function openAssignment(hash) {
+  const details = document.getElementById(hash.slice(1));
+  if (details instanceof HTMLDetailsElement) details.open = true;
+}
+
+openAssignment(location.hash);
+window.addEventListener('hashchange', () => openAssignment(location.hash));
 document.addEventListener('click', (event) => {
   const link = event.target.closest('a.task, a.task0');
-  if (!link?.hash) return;
-  const details = document.getElementById(link.hash.slice(1));
-  if (details instanceof HTMLDetailsElement) details.open = true;
+  if (link?.hash) openAssignment(link.hash);
 });

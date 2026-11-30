@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
+import { parseCsv } from '../scripts/grading.mjs';
 
 const ROOT = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, ROOT), 'utf8');
+
+test('problem 6 roster links name the physics topic in the corresponding card', async () => {
+  const page = await read('pages/ml-assignments.html');
+  const cards = new Map([...page.matchAll(/<details id="problem6-variant-(\d+)"[^>]*>\s*<summary>([^<]+) <span/g)]
+    .map(([, number, title]) => [number, title]));
+  assert.equal(cards.size, 25);
+  const roster = parseCsv(await read('_data/ml_students.csv'));
+  for (const student of roster.filter(row => row.task6_variant)) {
+    assert.equal(cards.get(student.task6_variant), student.task6_title, student.student_id);
+  }
+});
 
 test('site pages remember the theme shared with the demos', async () => {
   const [head, defaultLayout, standalone, nav, script] = await Promise.all([
