@@ -83,7 +83,10 @@ test('all individual briefs share the acceptance test and local model contract',
   const page=await readFile(new URL('../pages/ml-assignments.html',import.meta.url),'utf8')
   const cards=[...page.matchAll(/<details id="problem6-variant-(\d+)"[\s\S]*?<\/details>/g)]
   assert.equal(cards.length,25)
-  assert.equal(new Set(cards.map(([c])=>c.match(/Задача модели\.<\/strong> ([^<]+)/)[1])).size,25)
+  assert.equal(new Set(cards.map(([c])=>c.match(/Что должна уметь модель\.<\/strong> ([^<]+)/)[1])).size,25)
+  for(const [card] of cards) {
+    assert.match(card,/<div class="assignment-content">\s*<p><strong>Обучите мини-трансформер с нуля\.<\/strong>.*href="#task-6".*href="#task-6-benchmarks"/)
+  }
   assert.match(page,/cfd-chat\.html#weight-help/)
   assert.match(page,/75 из 100/)
   for(const [course,minimum,size] of [[238,269,'384'],[123,144,'238'],[187,188,'1 000'],[55,58,'1 319']]) {

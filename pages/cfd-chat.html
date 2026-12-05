@@ -88,7 +88,8 @@ save_file(weights, "model.safetensors",
           <option value="An eraser costs $2 and a pencil costs $3. How much do 6 erasers and 8 pencils cost?">GSM8K № 388 · Школьные принадлежности</option>
         </optgroup>
       </select>
-      <a href="ml-assignments.html#task-6-benchmarks">Результаты</a>
+      {% assign assignments = site.pages | where: "path", "pages/ml-assignments.html" | first %}
+      {% if assignments.task_6_visible %}<a href="ml-assignments.html#task-6-benchmarks">Результаты</a>{% endif %}
     </div>
     <div class="chat-actions"><button id="send" type="submit" disabled>Отправить</button><button id="reset-chat" type="button" disabled>Новый диалог</button></div>
   </form>
