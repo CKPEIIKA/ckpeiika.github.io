@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseCsv, toCsv, seedFromRoster, mergeRows, setStatus, matrix, taskOfRepo, applyGithub, setStudent, STUDENT_COLUMNS } from '../scripts/grading.mjs'
+import { parseCsv, toCsv, seedFromRoster, mergeRows, syncPasses, setStatus, matrix, taskOfRepo, applyGithub, setStudent, STUDENT_COLUMNS } from '../scripts/grading.mjs'
 
 test('csv round-trips quotes, commas and newlines', () => {
   const rows = [{ student_id: 'st1', task: '1', status: 'todo', grade: '', repo: '', github: '', variant: 'a, "b"', note: 'x\ny', updated: '2026-11-17' }]
@@ -23,6 +23,27 @@ test('merging never overwrites existing rows and is idempotent', () => {
   assert.equal(once[0].status, 'graded')
   assert.equal(once.length, 2)
   assert.equal(mergeRows(once, seeded).length, 2)
+})
+
+test('only final passes for assigned tasks are copied to the public roster', () => {
+  const roster = 'student_id,task0_status,task1_status,task2_status,task3_status,task1_title\r\n'
+    + 'st1,completed,assigned,assigned,closed,"Topic,\nsecond line"\r\n'
+    + 'st2,assigned,assigned,assigned,closed,"Unchanged"\r\n'
+    + 'stxxxxx,assigned,assigned,assigned,closed,\r\n'
+  const entries = [
+    { student_id: 'st1', task: '0', status: 'graded', grade: '-' },
+    { student_id: 'st1', task: '1', status: 'graded', grade: '+', note: 'Private note', repo: 'Private link' },
+    { student_id: 'st1', task: '2', status: 'checked', grade: '+' },
+    { student_id: 'st1', task: '3', status: 'graded', grade: '+' },
+    { student_id: 'st2', task: '1', status: 'graded', grade: '+-' },
+    { student_id: 'st2', task: 'course', status: 'graded', grade: '+' },
+    { student_id: 'stxxxxx', task: '0', status: 'graded', grade: '+' },
+    { student_id: 'unknown', task: '0', status: 'graded', grade: '+' },
+  ]
+  const result = syncPasses(roster, entries)
+  assert.deepEqual(result.changes, [{ student_id: 'st1', task: '1' }])
+  assert.equal(result.csv, roster.replace('st1,completed,assigned,', 'st1,completed,completed,'))
+  assert.deepEqual(syncPasses(result.csv, entries), { csv: result.csv, changes: [] })
 })
 
 test('setStatus validates, creates and updates', () => {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Local grading registry for the ML course: what to check, what is checked, what is graded.
-// The registry lives in grading/registry.csv (gitignored, never published); the roster
-// (_data/ml_students.csv) only seeds it. Run `node scripts/grading.mjs help`.
+// The registry lives in grading/registry.csv (gitignored, never published).
+// Only confirmed passes are copied to the public roster. Run `node scripts/grading.mjs help`.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,11 +17,21 @@ export const STUDENT_COLUMNS = ['student_id', 'github', 'via', 'note']
 const SYMBOL = { todo: '·', checked: '✓', graded: '★' }
 
 // Minimal CSV for our own files: quoted fields, doubled quotes, commas and newlines inside quotes.
-export function parseCsv(text) {
+export function parseCsv(text, recordSpans) {
   const rows = []
   let row = []
   let field = ''
   let quoted = false
+  let recordStart = 0
+  const finishRecord = (end) => {
+    row.push(field)
+    if (row.length > 1 || row[0] !== '') {
+      rows.push(row)
+      recordSpans?.push([recordStart, end])
+    }
+    row = []
+    field = ''
+  }
   for (let i = 0; i < text.length; i++) {
     const c = text[i]
     if (quoted) {
@@ -31,19 +41,23 @@ export function parseCsv(text) {
     } else if (c === '"') quoted = true
     else if (c === ',') { row.push(field); field = '' }
     else if (c === '\n' || c === '\r') {
+      finishRecord(i)
       if (c === '\r' && text[i + 1] === '\n') i++
-      row.push(field); field = ''
-      rows.push(row); row = []
+      recordStart = i + 1
     } else field += c
   }
-  if (field !== '' || row.length) { row.push(field); rows.push(row) }
-  const [header = [], ...body] = rows.filter((r) => r.length > 1 || r[0] !== '')
+  finishRecord(text.length)
+  const [header = [], ...body] = rows
   return body.map((r) => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ''])))
 }
 
-export function toCsv(records, columns = COLUMNS) {
+function csvRecord(record, columns) {
   const cell = (v) => (/[",\n\r]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v))
-  return [columns.join(','), ...records.map((r) => columns.map((c) => cell(r[c] ?? '')).join(','))].join('\n') + '\n'
+  return columns.map((c) => cell(record[c] ?? '')).join(',')
+}
+
+export function toCsv(records, columns = COLUMNS) {
+  return [columns.join(','), ...records.map((record) => csvRecord(record, columns))].join('\n') + '\n'
 }
 
 // Roster -> registry rows. A task marked completed in the roster is already graded;
@@ -76,6 +90,34 @@ export function mergeRows(existing, seeded) {
   const key = (r) => `${r.student_id}/${r.task}`
   const have = new Set(existing.map(key))
   return [...existing, ...seeded.filter((r) => !have.has(key(r)))]
+}
+
+// Promote assigned tasks only. The registry's other columns never enter the roster.
+export function syncPasses(rosterCsv, registry) {
+  const spans = []
+  const roster = parseCsv(rosterCsv, spans)
+  const byStudent = new Map(roster.map((row, i) => [row.student_id, i]))
+  const changes = []
+  const changedRows = new Set()
+  for (const { student_id, task, status, grade } of registry) {
+    if (status !== 'graded' || grade !== '+' || !/^[0-6]$/.test(task) || student_id === 'stxxxxx') continue
+    const index = byStudent.get(student_id)
+    const student = roster[index]
+    const field = `task${task}_status`
+    if (student?.[field] !== 'assigned') continue
+    student[field] = 'completed'
+    changes.push({ student_id, task })
+    changedRows.add(index)
+  }
+  const columns = Object.keys(roster[0] ?? {})
+  let csv = rosterCsv
+  // Work backwards so replacements don't move the remaining record offsets.
+  for (const index of [...changedRows].sort((a, b) => b - a)) {
+    const [start, end] = spans[index + 1]
+    const newRecord = csvRecord(roster[index], columns)
+    csv = csv.slice(0, start) + newRecord + csv.slice(end)
+  }
+  return { csv, changes }
 }
 
 export function setStatus(rows, { student, task, status, grade, repo, note }, today) {
@@ -151,6 +193,13 @@ const writeRegistry = (rows) => {
 }
 const todayIso = () => new Date().toISOString().slice(0, 10)
 
+function updateRoster(entries, apply) {
+  const { csv, changes } = syncPasses(readFileSync(rosterPath, 'utf8'), entries)
+  if (apply && changes.length) writeFileSync(rosterPath, csv)
+  for (const { student_id, task } of changes) console.log(`${student_id} T${task}: ${apply ? 'completed' : 'would mark completed'}`)
+  return changes.length
+}
+
 function flags(args) {
   const out = { _: [] }
   for (let i = 0; i < args.length; i++) {
@@ -166,7 +215,9 @@ const HELP = `grading registry (${registryPath})
   matrix                       students x tasks: · to check, ✓ checked, ★ graded
   list [status] [--student id] rows, default: everything not graded yet
   set <student> <task> <status> [--grade X] [--repo URL] [--note TEXT]
-                               status: ${STATUSES.join(' | ')}; task: 0-4, or "course"
+                               graded + also marks an assigned task completed in the roster
+                               status: ${STATUSES.join(' | ')}; task: 0-6, or "course"
+  sync [apply] [--student id]  preview missing passes in the roster; "apply" copies them
   student <id> [--github URL] [--via github|zip|...] [--note TEXT]
                                per-student GitHub account and how work arrives
   who                          one line per student: GitHub, delivery channel
@@ -185,6 +236,13 @@ async function main(argv) {
     console.log(`registry: ${before.length} -> ${after.length} rows`)
   } else if (cmd === 'matrix') {
     console.log(matrix(readRegistry()))
+  } else if (cmd === 'sync') {
+    const [mode] = f._
+    if ((mode !== undefined && mode !== 'apply') || f._.length > 1 || (Object.hasOwn(f, 'student') && !f.student)) {
+      throw new Error('usage: sync [apply] [--student id]')
+    }
+    const entries = readRegistry().filter((r) => !f.student || r.student_id === f.student)
+    if (!updateRoster(entries, mode === 'apply')) console.log('No passes to sync.')
   } else if (cmd === 'list') {
     const want = f._[0]
     const rows = readRegistry().filter((r) => (want ? r.status === want : r.status !== 'graded') && (!f.student || r.student_id === f.student))
@@ -197,6 +255,7 @@ async function main(argv) {
     const row = setStatus(rows, { student, task, status, grade: f.grade, repo: f.repo, note: f.note }, todayIso())
     writeRegistry(rows)
     console.log(`${row.student_id} T${row.task}: ${row.status}${row.grade ? ` (${row.grade})` : ''}`)
+    if (row.status === 'graded' && row.grade === '+') updateRoster([row], true)
   } else if (cmd === 'student') {
     const [student] = f._
     if (!student) throw new Error('usage: student <id> [--github URL] [--via github|zip|...] [--note TEXT]')
