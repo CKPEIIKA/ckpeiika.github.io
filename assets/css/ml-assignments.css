@@ -135,6 +135,17 @@ body:has(#site-theme-toggle:checked) main {
   margin-top: 12px;
 }
 
+.task6-example {
+  margin: 0.9rem 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--accent-color);
+}
+.task6-example dt { font-weight: 600; }
+.task6-example dd {
+  margin: 0.2rem 0 0.6rem;
+  white-space: pre-line;
+}
+
 .block {
   margin-top: 16px;
   padding-top: 12px;

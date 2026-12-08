@@ -1,20 +1,96 @@
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import test from 'node:test';
 import { parseCsv } from '../scripts/grading.mjs';
 
 const ROOT = new URL('../', import.meta.url);
 const read = (path) => readFile(new URL(path, ROOT), 'utf8');
 
-test('problem 6 roster links name the physics topic in the corresponding card', async () => {
+test('problem 6 roster links use the redesigned title for each existing variant number', async () => {
   const page = await read('pages/ml-assignments.html');
-  const cards = new Map([...page.matchAll(/<details id="problem6-variant-(\d+)"[^>]*>\s*<summary>([^<]+) <span/g)]
-    .map(([, number, title]) => [number, title]));
+  const cards = new Map(JSON.parse(await read('_data/ml_task6.json')).map(variant => [String(variant.id), variant.title]));
   assert.equal(cards.size, 25);
+  assert.match(page, /site\.data\.ml_task6 \| where: "id", task6_id \| first/);
+  assert.match(page, /\{\{ task6_card\.title \| default: student\.task6_title \| escape \}\}/);
   const roster = parseCsv(await read('_data/ml_students.csv'));
   for (const student of roster.filter(row => row.task6_variant)) {
-    assert.equal(cards.get(student.task6_variant), student.task6_title, student.student_id);
+    assert.ok(cards.get(student.task6_variant), student.student_id);
   }
+});
+
+test('problem 6 assigns unique briefs with examples across all three directions', async () => {
+  const [page, cards] = await Promise.all([
+    read('_includes/ml-task6.html'), read('_data/ml_task6.json').then(JSON.parse),
+  ]);
+  assert.deepEqual(cards.map(card => card.id), Array.from({ length: 25 }, (_, index) => index + 1));
+  assert.equal(new Set(cards.map(card => card.title)).size, cards.length);
+  assert.equal(new Set(cards.map(card => card.scope)).size, cards.length);
+  assert.deepEqual([...new Set(cards.map(card => card.track))], ['arithmetic', 'oge', 'ege']);
+  for (const card of cards) {
+    assert.match(card.scope, card.track === 'ege' ? /^Дообучите трансформер / : /^Обучите трансформер /);
+    if (card.track === 'ege') assert.match(card.scope, /В качестве основы возьмите Bonsai 2 2B\./);
+    assert.ok(card.example.prompt.trim());
+    assert.ok(card.example.answer.trim());
+  }
+  assert.equal(new Set(cards.map(card => card.example.prompt)).size, cards.length);
+  assert.match(page, /\{\{ variant\.example\.prompt \| escape \}\}/);
+  assert.match(page, /\{\{ variant\.example\.answer \| escape \}\}/);
+  const trainingBrief = page.split('id="task-6-training">')[1]?.split('</div>')[0] ?? '';
+  assert.match(trainingBrief, /Обучение трансформера с нуля/);
+  assert.match(trainingBrief, /В символьных вычислениях и ОГЭ начните с авторегрессионного трансформера со случайными весами/);
+  assert.match(trainingBrief, /Предобучение\.[\s\S]+предсказывать следующий токен/);
+  assert.match(trainingBrief, /Постобучение с учителем \(SFT\)/);
+  assert.match(trainingBrief, /неправильно решённых примерах из обучающей выборки/);
+  const headings = [...page.matchAll(/<(?:summary|h3)>([^<]*)/g)].map(match => match[1]);
+  assert.ok(headings.every(heading => !/(?:^|\s)(?:три|один)(?:\s|$)/iu.test(heading)));
+  const oge = cards.filter(card => card.track === 'oge');
+  assert.equal(new Set(oge.map(card => `${card.subject}-${card.number}`)).size, oge.length);
+  assert.deepEqual([...new Set(oge.map(card => card.subject))], ['Физика', 'Математика', 'Информатика', 'Химия']);
+  const ogeBrief = page.split('id="task-6-oge">')[1]?.split('</div>')[0] ?? '';
+  assert.match(ogeBrief, /Обучите с нуля трансформер решать все текстовые задачи типа, указанного в карточке/);
+  assert.match(ogeBrief, /на 100 отложенных задачах своего типа/);
+  assert.match(ogeBrief, /100% точных ответов/);
+  const arithmeticBrief = page.split('id="task-6-arithmetic">')[1]?.split('</div>')[0] ?? '';
+  assert.match(arithmeticBrief, /Обучите трансформер с нуля по <a href="#task-6-training">/);
+  assert.match(page, /Начните со случайных весов\. Выполните <a href="#task-6-training">предобучение и постобучение/);
+  const ege = cards.filter(card => card.track === 'ege');
+  assert.deepEqual([...new Set(ege.map(card => card.subject))], ['Физика', 'Химия', 'Математика', 'Информатика']);
+  const examBrief = page.split('id="task-6-ege">')[1]?.split('</div>')[0] ?? '';
+  assert.match(examBrief, /ЕГЭ и Bonsai 2 2B/);
+  assert.match(examBrief, /https:\/\/huggingface\.co\/prism-ml\/Ternary-Bonsai-2-2B-gguf/);
+  assert.match(examBrief, /Программа принимает исходный PDF пробника/);
+  assert.match(examBrief, /сама извлекает задания с номерами, формулами и таблицами/);
+  assert.match(examBrief, /Если PDF содержит ключи или разборы, автоматически отделяйте их от условий/);
+  assert.match(examBrief, /программа также принимает файлы к заданиям/);
+  assert.match(examBrief, /как минимум два полных пробника своего предмета в PDF/);
+  assert.match(examBrief, /все текстовые задания с автоматически проверяемым ответом/);
+  assert.match(examBrief, /Исключите задания части 2 с развёрнутым решением и задания, для которых нужны данные с изображения/);
+  assert.match(examBrief, /Включите задания, где рисунок лишь иллюстрирует текст условия/);
+  assert.match(examBrief, /Если программа пропустила подходящее задание при извлечении или решении, поставьте за него ноль баллов/);
+  assert.match(examBrief, /Измерьте баллы исходной модели на валидации/);
+  assert.match(examBrief, /Дообучите модель на задачах с проверенными ответами/);
+  assert.match(examBrief, /запустите исходную и дообученную модели на одних и тех же PDF и файлах к заданиям/);
+  assert.match(examBrief, /один способ извлечения текста и одинаковые запросы, лимит токенов и настройки генерации/);
+  assert.match(page, /На входе исходный PDF полного пробника\. На выходе ответы по номерам заданий\./);
+  assert.match(page, /команду, которая принимает путь к исходному PDF пробника/);
+  assert.doesNotMatch(examBrief, /50 тестовых баллов/);
+  assert.doesNotMatch(page + ege.map(card => card.scope).join('\n'), /Bonsai 8B/);
+  assert.ok(cards.every(card => !/(?:график|рисунок|число путей)/iu.test(card.title)));
+  assert.match(arithmeticBrief, /точный ответ в каждом задании/);
+  assert.match(arithmeticBrief, /проверяйте новые задачи внутри диапазона карточки/);
+  assert.match(arithmeticBrief, /Отдельно измеряйте точность при выходе за обучающий диапазон/);
+  assert.match(arithmeticBrief, /эквивалентные записи выражений, точные значения и полноту ответа/);
+});
+
+test('problem 6 shows examples without a published chat or its model files', async () => {
+  const [page, listing, config] = await Promise.all([
+    read('_includes/ml-task6.html'), read('pages/ml-assignments.html'), read('_config.yml'),
+  ]);
+  assert.match(page, /id="task-6-examples"/);
+  assert.doesNotMatch(page + listing, /cfd-chat|в браузере курса/u);
+  assert.match(config, /^  - \.cfd-training$/m);
+  await Promise.all(['pages/cfd-chat.html', 'assets/cfd-chat'].map(path =>
+    assert.rejects(stat(new URL(path, ROOT)), { code: 'ENOENT' })));
 });
 
 test('site pages remember the theme shared with the demos', async () => {
