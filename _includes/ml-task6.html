@@ -10,11 +10,12 @@
     </ol>
     <div class="block" id="task-6-examples">
       <h3>Примеры заданий</h3>
-      {% assign examples = site.data.ml_task6 | where_exp: "variant", "variant.id == 1 or variant.id == 4 or variant.id == 16" %}
       <dl class="task6-example">
-        {% for variant in examples %}
-          <dt><a href="#problem6-variant-{{ variant.id }}">{{ variant.title | escape }}</a></dt>
-          <dd>{{ variant.example.prompt | escape }}<br>Ожидаемый ответ <code>{{ variant.example.answer | escape }}</code></dd>
+        {% for variant in site.data.ml_task6 %}
+          {% if variant.id == 1 or variant.id == 4 or variant.id == 16 %}
+            <dt><a href="#problem6-variant-{{ variant.id }}">{{ variant.title | escape }}</a></dt>
+            <dd>{{ variant.example.prompt | escape }}<br>Ожидаемый ответ <code>{{ variant.example.answer | escape }}</code></dd>
+          {% endif %}
         {% endfor %}
       </dl>
     </div>
