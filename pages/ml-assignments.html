@@ -13,12 +13,13 @@ scripts:
 ---
 {% assign last_task_number = 5 %}
 {% if page.task_6_visible %}{% assign last_task_number = 6 %}{% endif %}
+{% assign forecast_grades = 'A,B,C,D,E,F' | split: ',' %}
 <noscript><style>.mathjax-source{display:none}</style></noscript>
 <section class="roster-section">
 <p class="intro">Можно использовать нейросети, агентов, чит-коды, джиннов, уличную магию.</p>
 <p class="submission-note"><strong>Как сдать:</strong> приложите ZIP-архив вида <code>stxxxxx_номерзадания.zip</code> (например, <code>st117157_0.zip</code>) или отправьте ссылку на GitHub.</p>
 <div class="tablewrap"><table>
-<thead><tr><th>Студент</th><th>Задача 0<br><time datetime="2026-09-16">16.09.2026</time></th><th>Задача 1<br><time datetime="2026-09-23">23.09.2026</time></th><th>Задача 2<br><time datetime="2026-09-30">30.09.2026</time></th><th>Задача 3<br><time datetime="2026-10-07">07.10.2026</time></th><th>Задача 4<br><time datetime="2026-10-28">28.10.2026</time></th><th>Задача 5<br><time datetime="2026-11-18">18.11.2026</time></th>{% if page.task_6_visible %}<th><a class="task" href="#task-6">Задача 6</a></th>{% endif %}<th>Курсовая работа</th></tr></thead>
+<thead><tr><th>Студент</th><th>Задача 0<br><time datetime="2026-09-16">16.09.2026</time></th><th>Задача 1<br><time datetime="2026-09-23">23.09.2026</time></th><th>Задача 2<br><time datetime="2026-09-30">30.09.2026</time></th><th>Задача 3<br><time datetime="2026-10-07">07.10.2026</time></th><th>Задача 4<br><time datetime="2026-10-28">28.10.2026</time></th><th>Задача 5<br><time datetime="2026-11-18">18.11.2026</time></th>{% if page.task_6_visible %}<th><a class="task" href="#task-6">Задача 6</a></th>{% endif %}<th>Курсовая работа</th><th>Прогноз оценки</th></tr></thead>
 <tbody>
 {% for student in site.data.ml_students %}
 {% if student.student_id == 'stxxxxx' %}{% continue %}{% endif %}
@@ -72,6 +73,11 @@ scripts:
   {% endfor %}
   {% if student.coursework_status == 'completed' %}
   <td class="task-done" data-label="Курсовая работа">✓ Выполнена</td>
+  {% elsif student.coursework_status == 'defense' %}
+  <td class="coursework-defense" data-label="Курсовая работа">
+    {{ student.coursework_title | escape }}
+    <strong>Допущена к защите</strong>
+  </td>
   {% elsif student.coursework_status == 'unassigned' or student.coursework_status == 'closed' %}
   <td class="closed" data-label="Курсовая работа" aria-label="Курсовая работа пока не назначена">—</td>
   {% elsif student.coursework_title.size > 0 %}
@@ -79,11 +85,24 @@ scripts:
   {% else %}
   <td data-label="Курсовая работа"><a class="task" href="#coursework">Курсовая работа</a></td>
   {% endif %}
+  {% if student.coursework_status == 'defense' or student.coursework_status == 'completed' %}
+    {% assign missing_tasks = 0 %}
+    {% for task_number in (0..last_task_number) %}
+      {% assign status_key = 'task' | append: task_number | append: '_status' %}
+      {% unless student[status_key] == 'completed' %}
+        {% assign missing_tasks = missing_tasks | plus: 1 %}
+      {% endunless %}
+    {% endfor %}
+  <td data-label="Прогноз оценки"><strong>{{ forecast_grades[missing_tasks] | default: 'F' }}</strong></td>
+  {% else %}
+  <td class="closed" data-label="Прогноз оценки">—</td>
+  {% endif %}
 </tr>
 {% endfor %}
 </tbody>
 </table></div>
 <p class="legend">Задача 0 общая для всех студентов; × — задание пока не открыто для студента. Прочерк в столбце курсовой работы означает, что тема ещё не назначена.</p>
+<p class="legend">Прогноз появляется после допуска к защите и предполагает зачёт курсовой. Учитываются задачи 0–{{ last_task_number }}: A — все зачтены, B–E — от одной до четырёх незачтённых, F — пять или больше. Без зачёта курсовой итоговая оценка — F.</p>
 </section>
 
 
