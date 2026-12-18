@@ -100,6 +100,11 @@ body:has(#site-theme-toggle:checked) main {
   font-weight: 700;
 }
 
+.tablewrap td.coursework-completed,
+.tablewrap td.grade-passed {
+  background-color: color-mix(in srgb, var(--ok) 22%, transparent);
+}
+
 .tablewrap td.coursework-defense {
   background-image: linear-gradient(
     to bottom right,

@@ -72,7 +72,8 @@ scripts:
     {% endif %}
   {% endfor %}
   {% if student.coursework_status == 'completed' %}
-  <td class="task-done" data-label="Курсовая работа">✓ Выполнена</td>
+  {% assign completed_coursework = student.coursework_title | default: 'Курсовая работа' %}
+  <td class="coursework-completed" data-label="Курсовая работа" aria-label="Курсовая работа зачтена. {{ completed_coursework | escape }}">{{ completed_coursework | escape }}</td>
   {% elsif student.coursework_status == 'defense' %}
   <td class="coursework-defense" data-label="Курсовая работа">
     {{ student.coursework_title | escape }}
@@ -93,7 +94,7 @@ scripts:
         {% assign missing_tasks = missing_tasks | plus: 1 %}
       {% endunless %}
     {% endfor %}
-  <td data-label="Прогноз оценки"><strong>{{ forecast_grades[missing_tasks] | default: 'F' }}</strong></td>
+  <td{% if student.coursework_status == 'completed' and missing_tasks < 5 %} class="grade-passed"{% endif %} data-label="Прогноз оценки"><strong>{{ forecast_grades[missing_tasks] | default: 'F' }}</strong></td>
   {% else %}
   <td class="closed" data-label="Прогноз оценки">—</td>
   {% endif %}
